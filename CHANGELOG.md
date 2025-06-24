@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 – Dependency Updates & Metadata Fix – June 2025
+
+* Updated repository URL in `pubspec.yaml` to correct GitHub link.
+* Dependency upgrades:
+  * `pdfx`: from `^2.8.0` → `^2.9.2`
+  * `http`: from `^1.3.0` → `^1.4.0`
+  * `flutter_lints`: from `^5.0.0` → `^6.0.0` (dev dependency)
+
 ## 1.0.0 - Initial Release - June 2025
 
 * First release of the PDF Thumbnail Sidebar package

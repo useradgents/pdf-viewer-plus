@@ -1,7 +1,7 @@
 name: pdf_viewer_plus
 description: "A PDF viewer with enhanced features including a thumbnail sidebar for easy navigation."
-version: 1.0.0
-homepage: https://github.com/tonnomutilisateur/pdf_viewer_plus
+version: 1.0.1
+homepage: https://github.com/useradgents/pdf-viewer-plus
 
 environment:
   sdk: ^3.7.0
@@ -10,13 +10,13 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  pdfx: ^2.8.0
-  http: ^1.3.0
+  pdfx: ^2.9.2
+  http: ^1.4.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^5.0.0
+  flutter_lints: ^6.0.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
