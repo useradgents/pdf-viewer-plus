@@ -5,7 +5,7 @@ import 'package:pdf_viewer_plus/src/pdf_utils.dart';
 import 'package:pdfx/pdfx.dart';
 
 /// A widget that displays thumbnails of PDF pages in a sidebar.
-/// 
+///
 /// This is an internal widget used by PdfViewer.
 class PDFThumbnailViewer extends StatefulWidget {
   /// Path to the PDF file. Only used if pdfBytes is null.
@@ -30,7 +30,7 @@ class PDFThumbnailViewer extends StatefulWidget {
   final Function(int) onPageChanged;
 
   /// Creates a _PDFThumbnailViewer widget.
-  /// 
+  ///
   /// Either [pdfPath] or [pdfBytes] must be provided.
   /// The [currentPage] is the page currently displayed in the main PDF viewer.
   /// The [onPageChanged] callback is called when a thumbnail is tapped.
@@ -43,10 +43,7 @@ class PDFThumbnailViewer extends StatefulWidget {
     this.thumbnailHeight = 150,
     this.backgroundColor = Colors.grey,
     this.selectedPageDecoration,
-  }) : assert(
-         pdfPath != null || pdfBytes != null,
-         'Either pdfPath or pdfBytes must be provided',
-       );
+  }) : assert(pdfPath != null || pdfBytes != null, 'Either pdfPath or pdfBytes must be provided');
 
   @override
   State<PDFThumbnailViewer> createState() => _PDFThumbnailViewerState();
@@ -73,8 +70,7 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
     }
 
     // Regenerate thumbnails if the PDF source changes
-    if ((oldWidget.pdfPath != widget.pdfPath) ||
-        (oldWidget.pdfBytes != widget.pdfBytes)) {
+    if ((oldWidget.pdfPath != widget.pdfPath) || (oldWidget.pdfBytes != widget.pdfBytes)) {
       thumbnailsFuture = _generateThumbnails();
     }
   }
@@ -89,9 +85,7 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
         document = await PdfDocument.openData(widget.pdfBytes!);
       } else {
         // This should never happen due to the assert in the constructor
-        document = await PdfDocument.openData(
-          await PdfUtils.loadPDF(widget.pdfPath!),
-        );
+        document = await PdfDocument.openData(await PdfUtils.loadPDF(widget.pdfPath!));
       }
 
       for (var i = 1; i <= document.pagesCount; i++) {
@@ -117,8 +111,7 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
   }
 
   Future<void> _onPageChanged() async {
-    final targetPosition =
-        (widget.currentPage - 1) * (widget.thumbnailHeight + 16);
+    final targetPosition = (widget.currentPage - 1) * (widget.thumbnailHeight + 16);
 
     await _scrollController.animateTo(
       targetPosition,
@@ -140,9 +133,7 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
           }
 
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(
-              child: Text('Erreur de chargement des miniatures'),
-            );
+            return const Center(child: Text('Erreur de chargement des miniatures'));
           }
 
           return ListView.builder(
@@ -170,10 +161,7 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
                           isCurrentPage
                               ? (widget.selectedPageDecoration ??
                                   BoxDecoration(
-                                    border: Border.all(
-                                      color: Colors.blue,
-                                      width: 2,
-                                    ),
+                                    border: Border.all(color: Colors.blue, width: 2),
                                     borderRadius: BorderRadius.circular(4),
                                   ))
                               : null,

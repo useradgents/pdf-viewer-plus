@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:pdf_viewer_plus/src/pdf_thumbnail_viewer.dart';
 import 'package:pdf_viewer_plus/src/pdf_utils.dart';
+import 'package:pdf_viewer_plus/src/zoom_hint_overlay.dart';
 import 'package:pdfx/pdfx.dart';
 
 /// A widget that displays a PDF with a thumbnail sidebar for navigation.
@@ -29,6 +30,9 @@ class PdfViewer extends StatefulWidget {
   /// Optional decoration for the selected page thumbnail
   final BoxDecoration? selectedPageDecoration;
 
+  /// Whether to show the zoom hint animation on first load
+  final bool showZoomHint;
+
   /// Creates a PdfViewer widget.
   ///
   /// The [pdfPath] parameter is required and should point to a valid PDF file.
@@ -44,6 +48,9 @@ class PdfViewer extends StatefulWidget {
   /// The [sidebarBackgroundColor] parameter sets the background color of the sidebar.
   ///
   /// The [selectedPageDecoration] parameter sets the decoration for the selected page thumbnail.
+  ///
+  /// The [showZoomHint] parameter determines whether to show an animated hint
+  /// indicating that the user can pinch to zoom. Defaults to true.
   const PdfViewer({
     super.key,
     required this.pdfPath,
@@ -52,6 +59,7 @@ class PdfViewer extends StatefulWidget {
     this.thumbnailHeight = 150,
     this.sidebarBackgroundColor = Colors.grey,
     this.selectedPageDecoration,
+    this.showZoomHint = true,
   });
 
   @override
@@ -63,6 +71,7 @@ class _PdfViewerState extends State<PdfViewer> {
   late PdfControllerPinch pdfController;
   late int currentPage;
   late bool isPdfLoading;
+  late bool showZoomHint;
   Uint8List? pdfBytes;
 
   @override
@@ -70,6 +79,7 @@ class _PdfViewerState extends State<PdfViewer> {
     super.initState();
     currentPage = 1;
     isPdfLoading = true;
+    showZoomHint = widget.showZoomHint;
     isSidebarOpen = widget.initialSidebarOpen;
     _loadPdfData();
   }
@@ -119,6 +129,16 @@ class _PdfViewerState extends State<PdfViewer> {
               },
             ),
             if (isPdfLoading) const Center(child: CircularProgressIndicator()),
+            if (!isPdfLoading && showZoomHint)
+              ZoomHintOverlay(
+                onDismissed: () {
+                  if (mounted) {
+                    setState(() {
+                      showZoomHint = false;
+                    });
+                  }
+                },
+              ),
           ],
         ),
         AnimatedContainer(
