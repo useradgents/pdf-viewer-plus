@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.2 – Accessibility & Dependency Updates – January 2026
+
+* New features:
+  * Added pinch animation overlay for improved accessibility and user guidance
+  * Visual hint to help users discover zoom functionality
+* Updated Dart SDK requirement from `^3.7.0` → `^3.10.0`
+* Dependency upgrades:
+  * `http`: from `^1.4.0` → `^1.6.0`
+  * `flutter_lints`: from `^5.0.0` → `^6.0.0` (dev dependency)
+  * Added `lottie`: `^3.1.0` for animation support
+* Android improvements:
+  * Updated Kotlin from `1.8.22` → `2.1.0` (resolves Flutter compatibility warnings)
+
 ## 1.0.1 – Dependency Updates & Metadata Fix – June 2025
 
 * Updated repository URL in `pubspec.yaml` to correct GitHub link.

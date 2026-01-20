@@ -15,7 +15,7 @@
 Add this line to your `pubspec.yaml` file:
 ```yaml
 dependencies:
-  pdf_viewer_plus: ^1.0.0
+  pdf_viewer_plus: ^1.0.2
 ```
 
 Then, run the following command:
@@ -42,6 +42,7 @@ class MyApp extends StatelessWidget {
         sidebarWidth: 180,                         // Custom sidebar width
         thumbnailHeight: 160,                      // Custom thumbnail height
         sidebarBackgroundColor: Colors.grey[300]!, // Custom sidebar color
+        showZoomHint: true,                        // Show pinch-to-zoom hint
       ),
     );
   }
@@ -60,12 +61,14 @@ The `PdfViewer` widget supports these customization options:
 | `thumbnailHeight` | double | 150 | Height of each thumbnail |
 | `sidebarBackgroundColor` | Color | Colors.grey | Background color of the sidebar |
 | `selectedPageDecoration` | BoxDecoration? | null | Custom decoration for the selected page thumbnail |
+| `showZoomHint` | bool | true | Whether to show the pinch-to-zoom hint animation on first load |
 
 ## Dependencies
 
 This package uses:
 - [pdfx](https://pub.dev/packages/pdfx) for rendering PDFs
 - [http](https://pub.dev/packages/http) for downloading remote PDF files
+- [lottie](https://pub.dev/packages/lottie) for the pinch-to-zoom hint animation
 
 ## Contributing
 
