@@ -4,14 +4,14 @@ version: 1.0.1
 homepage: https://github.com/useradgents/pdf-viewer-plus
 
 environment:
-  sdk: ^3.7.0
+  sdk: ^3.10.0
   flutter: ">=1.17.0"
 
 dependencies:
   flutter:
     sdk: flutter
   pdfx: ^2.9.2
-  http: ^1.4.0
+  http: ^1.6.0
   lottie: ^3.1.0
 
 dev_dependencies:
