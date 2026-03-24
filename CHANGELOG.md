@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.3 – Accessibility & Navigation – March 2026
+
+* Accessibility (screen reader support):
+  * New `PdfSemanticLabels` class — fully customisable labels for VoiceOver / TalkBack, exported as part of the public API
+  * All loading, error, and navigation states are announced by screen readers
+  * Page change announcements via `SemanticsService` ("Page X of Y")
+  * Sidebar toggle button: `Semantics(button, toggled)` + `Tooltip` + focus management
+  * Thumbnails: each item labelled as a button with its page number and selected state
+  * Zoom hint overlay announced as a live region
+  * Zoom hint hidden when `MediaQuery.disableAnimations` is active
+  * Keyboard navigation: `←` / `→` arrow keys to change page
+  * Focus returns to the toggle button when the sidebar is closed, and moves into the sidebar when it is opened
+  * Error state announced as a live region
+* New parameters on `PdfViewer`:
+  * `initialPage` — open the document at a specific page (defaults to 1)
+  * `onPageChanged` — callback fired on every page change
+  * `showPageIndicator` — shows a "current / total" overlay at the bottom of the viewer (defaults to true)
+* Double-tap to zoom: double-tap anywhere on the document to zoom in (2.5×) centred on the tap position; double-tap again to reset. Animated with a 250 ms ease-in-out curve.
+
 ## 1.0.2 – Accessibility & Dependency Updates – January 2026
 
 * New features:
