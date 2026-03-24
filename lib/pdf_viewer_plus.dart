@@ -16,3 +16,4 @@
 library;
 
 export 'pdf_viewer.dart';
+export 'src/pdf_semantic_labels.dart';

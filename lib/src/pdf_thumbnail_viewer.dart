@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:pdf_viewer_plus/src/pdf_semantic_labels.dart';
 import 'package:pdf_viewer_plus/src/pdf_utils.dart';
 import 'package:pdfx/pdfx.dart';
 
@@ -29,6 +30,9 @@ class PDFThumbnailViewer extends StatefulWidget {
   /// Callback that is called when a thumbnail is tapped to change the page.
   final Function(int) onPageChanged;
 
+  /// Semantic labels used for accessibility (screen readers).
+  final PdfSemanticLabels semanticLabels;
+
   /// Creates a _PDFThumbnailViewer widget.
   ///
   /// Either [pdfPath] or [pdfBytes] must be provided.
@@ -43,6 +47,7 @@ class PDFThumbnailViewer extends StatefulWidget {
     this.thumbnailHeight = 150,
     this.backgroundColor = Colors.grey,
     this.selectedPageDecoration,
+    this.semanticLabels = const PdfSemanticLabels(),
   }) : assert(pdfPath != null || pdfBytes != null, 'Either pdfPath or pdfBytes must be provided');
 
   @override
@@ -129,52 +134,73 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
         future: thumbnailsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return Center(
+              child: Semantics(
+                label: widget.semanticLabels.loadingThumbnails,
+                child: const CircularProgressIndicator(),
+              ),
+            );
           }
 
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(child: Text('Erreur de chargement des miniatures'));
+            return Center(
+              child: Semantics(
+                liveRegion: true,
+                label: widget.semanticLabels.loadingThumbnailsError,
+                child: const Text('Erreur de chargement des miniatures'),
+              ),
+            );
           }
 
-          return ListView.builder(
-            controller: _scrollController,
-            itemCount: snapshot.data!.length,
-            itemBuilder: (context, index) {
-              final pageNumber = index + 1;
-              final isCurrentPage = pageNumber == widget.currentPage;
+          return Semantics(
+            label: widget.semanticLabels.thumbnailList,
+            child: ListView.builder(
+              controller: _scrollController,
+              itemCount: snapshot.data!.length,
+              itemBuilder: (context, index) {
+                final pageNumber = index + 1;
+                final isCurrentPage = pageNumber == widget.currentPage;
 
-              return Padding(
-                padding: const EdgeInsets.all(8),
-                child: GestureDetector(
-                  onTap: () async {
-                    isUserScroll = true;
-                    await widget.onPageChanged(pageNumber);
-                    Future.delayed(const Duration(milliseconds: 100), () {
-                      if (mounted) {
-                        isUserScroll = false;
-                      }
-                    });
-                  },
-                  child: Center(
-                    child: Container(
-                      decoration:
-                          isCurrentPage
-                              ? (widget.selectedPageDecoration ??
-                                  BoxDecoration(
-                                    border: Border.all(color: Colors.blue, width: 2),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ))
-                              : null,
-                      child: Image.memory(
-                        snapshot.data![pageNumber]!,
-                        fit: BoxFit.contain,
-                        height: widget.thumbnailHeight,
+                return Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Semantics(
+                    button: true,
+                    label: widget.semanticLabels.pageLabel(pageNumber, snapshot.data!.length),
+                    selected: isCurrentPage,
+                    child: GestureDetector(
+                      onTap: () async {
+                        isUserScroll = true;
+                        await widget.onPageChanged(pageNumber);
+                        Future.delayed(const Duration(milliseconds: 100), () {
+                          if (mounted) {
+                            isUserScroll = false;
+                          }
+                        });
+                      },
+                      child: Center(
+                        child: Container(
+                          decoration:
+                              isCurrentPage
+                                  ? (widget.selectedPageDecoration ??
+                                      BoxDecoration(
+                                        border: Border.all(color: Colors.blue, width: 2),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ))
+                                  : null,
+                          child: ExcludeSemantics(
+                            child: Image.memory(
+                              snapshot.data![pageNumber]!,
+                              fit: BoxFit.contain,
+                              height: widget.thumbnailHeight,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           );
         },
       ),

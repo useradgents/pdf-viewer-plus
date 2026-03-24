@@ -15,11 +15,15 @@ class ZoomHintOverlay extends StatefulWidget {
   /// Callback when the overlay is dismissed
   final VoidCallback? onDismissed;
 
+  /// Semantic label for the zoom hint overlay
+  final String? semanticLabel;
+
   const ZoomHintOverlay({
     super.key,
     this.fadeOutDuration = const Duration(milliseconds: 400),
     this.repeatCount = 2,
     this.onDismissed,
+    this.semanticLabel,
   });
 
   @override
@@ -90,12 +94,15 @@ class _ZoomHintOverlayState extends State<ZoomHintOverlay> with TickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _fadeAnimation,
-      builder: (context, child) {
-        return Opacity(
-          opacity: _fadeAnimation.value,
-          child: Center(
+    return Semantics(
+      label: widget.semanticLabel,
+      liveRegion: true,
+      child: AnimatedBuilder(
+        animation: _fadeAnimation,
+        builder: (context, child) {
+          return Opacity(
+            opacity: _fadeAnimation.value,
+            child: Center(
             child: Container(
               width: 100,
               height: 100,
@@ -117,8 +124,9 @@ class _ZoomHintOverlayState extends State<ZoomHintOverlay> with TickerProviderSt
               ),
             ),
           ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
