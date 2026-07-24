@@ -1,9 +1,10 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:pdf_viewer_plus/src/pdf_semantic_labels.dart';
 import 'package:pdf_viewer_plus/src/pdf_utils.dart';
-import 'package:pdfx/pdfx.dart';
+import 'package:pdfrx/pdfrx.dart' hide PdfViewer;
 
 /// A widget that displays thumbnails of PDF pages in a sidebar.
 ///
@@ -48,7 +49,10 @@ class PDFThumbnailViewer extends StatefulWidget {
     this.backgroundColor = Colors.grey,
     this.selectedPageDecoration,
     this.semanticLabels = const PdfSemanticLabels(),
-  }) : assert(pdfPath != null || pdfBytes != null, 'Either pdfPath or pdfBytes must be provided');
+  }) : assert(
+         pdfPath != null || pdfBytes != null,
+         'Either pdfPath or pdfBytes must be provided',
+       );
 
   @override
   State<PDFThumbnailViewer> createState() => _PDFThumbnailViewerState();
@@ -56,7 +60,10 @@ class PDFThumbnailViewer extends StatefulWidget {
 
 class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
   late final ScrollController _scrollController;
-  late Future<Map<int, Uint8List>> thumbnailsFuture;
+  late Future<Map<int, ui.Image>> thumbnailsFuture;
+
+  /// Last generated thumbnails, kept so their [ui.Image]s can be disposed.
+  Map<int, ui.Image>? _thumbnails;
   bool isUserScroll = false;
   bool isSidebarOpen = false;
 
@@ -75,48 +82,71 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
     }
 
     // Regenerate thumbnails if the PDF source changes
-    if ((oldWidget.pdfPath != widget.pdfPath) || (oldWidget.pdfBytes != widget.pdfBytes)) {
+    if ((oldWidget.pdfPath != widget.pdfPath) ||
+        (oldWidget.pdfBytes != widget.pdfBytes)) {
       thumbnailsFuture = _generateThumbnails();
     }
   }
 
-  Future<Map<int, Uint8List>> _generateThumbnails() async {
-    final Map<int, Uint8List> thumbnails = {};
-    try {
-      final PdfDocument document;
-
-      // Use pre-loaded bytes if available, otherwise load from path
-      if (widget.pdfBytes != null) {
-        document = await PdfDocument.openData(widget.pdfBytes!);
-      } else {
-        // This should never happen due to the assert in the constructor
-        document = await PdfDocument.openData(await PdfUtils.loadPDF(widget.pdfPath!));
+  void _disposeThumbnails() {
+    final thumbnails = _thumbnails;
+    _thumbnails = null;
+    if (thumbnails != null) {
+      for (final image in thumbnails.values) {
+        image.dispose();
       }
+    }
+  }
 
-      for (var i = 1; i <= document.pagesCount; i++) {
-        final page = await document.getPage(i);
-        try {
-          final pageImage = await page.render(
-            width: page.width * 0.4,
-            height: page.height * 0.4,
-            backgroundColor: '#FFFFFF',
-          );
-          if (pageImage != null) {
-            thumbnails[i] = pageImage.bytes;
+  Future<Map<int, ui.Image>> _generateThumbnails() async {
+    final Map<int, ui.Image> thumbnails = {};
+    try {
+      // Use pre-loaded bytes if available, otherwise load from path
+      final bytes = widget.pdfBytes ?? await PdfUtils.loadPDF(widget.pdfPath!);
+      final document = await PdfDocument.openData(
+        bytes,
+        sourceName: widget.pdfPath ?? 'pdf-thumbnails',
+      );
+
+      for (final page in document.pages) {
+        final pageImage = await page.render(
+          fullWidth: page.width * 0.4,
+          fullHeight: page.height * 0.4,
+          backgroundColor: 0xFFFFFFFF,
+        );
+        if (pageImage != null) {
+          try {
+            thumbnails[page.pageNumber] = await pageImage.createImage();
+          } finally {
+            pageImage.dispose();
           }
-        } finally {
-          await page.close();
         }
       }
-      await document.close();
+      await document.dispose();
     } catch (e) {
       debugPrint('Error generating thumbnails: $e');
     }
+    // The widget may have been disposed during the async generation above; in
+    // that case dispose() already ran, so store nothing (it would never be
+    // released) and free the images we just created.
+    if (!mounted) {
+      for (final image in thumbnails.values) {
+        image.dispose();
+      }
+      return thumbnails;
+    }
+    _disposeThumbnails();
+    _thumbnails = thumbnails;
     return thumbnails;
   }
 
   Future<void> _onPageChanged() async {
-    final targetPosition = (widget.currentPage - 1) * (widget.thumbnailHeight + 16);
+    // No scroll position while the sidebar is closed/off-screen — animateTo
+    // would assert.
+    if (!_scrollController.hasClients) return;
+
+    final targetPosition =
+        (widget.currentPage - 1) * (widget.thumbnailHeight + 16);
 
     await _scrollController.animateTo(
       targetPosition,
@@ -130,7 +160,7 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
     width: double.infinity,
     child: ColoredBox(
       color: widget.backgroundColor,
-      child: FutureBuilder<Map<int, Uint8List>>(
+      child: FutureBuilder<Map<int, ui.Image>>(
         future: thumbnailsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -165,7 +195,10 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
                   padding: const EdgeInsets.all(8),
                   child: Semantics(
                     button: true,
-                    label: widget.semanticLabels.pageLabel(pageNumber, snapshot.data!.length),
+                    label: widget.semanticLabels.pageLabel(
+                      pageNumber,
+                      snapshot.data!.length,
+                    ),
                     selected: isCurrentPage,
                     child: GestureDetector(
                       onTap: () async {
@@ -179,17 +212,19 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
                       },
                       child: Center(
                         child: Container(
-                          decoration:
-                              isCurrentPage
-                                  ? (widget.selectedPageDecoration ??
-                                      BoxDecoration(
-                                        border: Border.all(color: Colors.blue, width: 2),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ))
-                                  : null,
+                          decoration: isCurrentPage
+                              ? (widget.selectedPageDecoration ??
+                                    BoxDecoration(
+                                      border: Border.all(
+                                        color: Colors.blue,
+                                        width: 2,
+                                      ),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ))
+                              : null,
                           child: ExcludeSemantics(
-                            child: Image.memory(
-                              snapshot.data![pageNumber]!,
+                            child: RawImage(
+                              image: snapshot.data![pageNumber],
                               fit: BoxFit.contain,
                               height: widget.thumbnailHeight,
                             ),
@@ -210,6 +245,7 @@ class _PDFThumbnailViewerState extends State<PDFThumbnailViewer> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _disposeThumbnails();
     super.dispose();
   }
 }

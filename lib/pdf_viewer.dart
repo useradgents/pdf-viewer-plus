@@ -5,7 +5,7 @@ import 'package:pdf_viewer_plus/src/pdf_semantic_labels.dart';
 import 'package:pdf_viewer_plus/src/pdf_thumbnail_viewer.dart';
 import 'package:pdf_viewer_plus/src/pdf_utils.dart';
 import 'package:pdf_viewer_plus/src/zoom_hint_overlay.dart';
-import 'package:pdfx/pdfx.dart';
+import 'package:pdfrx/pdfrx.dart' as rx;
 
 const double _kDoubleTapZoomScale = 2.5;
 
@@ -14,9 +14,19 @@ const double _kDoubleTapZoomScale = 2.5;
 /// This widget combines a PDF viewer with a sidebar that shows thumbnails
 /// of all pages. Users can navigate through the PDF by swiping or
 /// by tapping on thumbnails in the sidebar.
+///
+/// Rendering is backed by pdfrx (PDFium), with page preloading and
+/// progressive rendering.
 class PdfViewer extends StatefulWidget {
-  /// Path to a PDF file. Can be a URL (starting with http:// or https://) or an asset path
-  final String pdfPath;
+  /// Path to a PDF file. Can be a URL (starting with http:// or https://) or an asset path.
+  ///
+  /// Provide either [pdfPath] or [pdfData], but not both.
+  final String? pdfPath;
+
+  /// Raw bytes of a PDF document, displayed directly without any path or URL.
+  ///
+  /// Provide either [pdfPath] or [pdfData], but not both.
+  final Uint8List? pdfData;
 
   /// Whether the sidebar should be initially open
   final bool initialSidebarOpen;
@@ -45,13 +55,47 @@ class PdfViewer extends StatefulWidget {
   /// Called whenever the current page changes.
   final void Function(int page)? onPageChanged;
 
+  /// How panning is constrained while dragging the document.
+  ///
+  /// Defaults to [PanAxis.free] (pan in any direction). Use [PanAxis.aligned]
+  /// to lock each gesture to its dominant axis — vertical scrolling stays
+  /// perfectly vertical, while horizontal panning remains available when
+  /// zoomed in.
+  final PanAxis panAxis;
+
+  /// Background color shown behind and between the pages.
+  ///
+  /// Defaults to [Colors.grey].
+  final Color backgroundColor;
+
+  /// Called when the viewer's vertical scroll offset changes (in view pixels,
+  /// 0 = top of the document). Useful to collapse/expand surrounding chrome
+  /// (header, toolbar) while the user reads.
+  final ValueChanged<double>? onScroll;
+
+  /// Called when the document fails to load or parse.
+  ///
+  /// Fires for every failure path — a network/asset load error, or a corrupt
+  /// or encrypted PDF that fails inside the renderer. Use it to log the error
+  /// or surface an app-level message (e.g. a snackbar). The viewer still shows
+  /// its own error state (see [errorBuilder]); this callback is purely a hook.
+  final void Function(Object error)? onError;
+
+  /// Builds the widget shown when the document fails to load or parse.
+  ///
+  /// Receives the [error] that caused the failure. When null, a default error
+  /// state is shown: a centred icon above [PdfSemanticLabels.loadingDocumentError],
+  /// so the message is visible on screen and announced by screen readers.
+  final Widget Function(BuildContext context, Object error)? errorBuilder;
+
   /// Semantic labels used for accessibility (screen readers).
   final PdfSemanticLabels semanticLabels;
 
   /// Creates a PdfViewer widget.
   ///
-  /// The [pdfPath] parameter is required and should point to a valid PDF file.
-  /// It can be either a URL (starting with http:// or https://) or an asset path.
+  /// Provide exactly one PDF source:
+  /// - [pdfPath]: a URL (starting with http:// or https://) or an asset path.
+  /// - [pdfData]: the raw bytes of the PDF document.
   ///
   /// The [initialSidebarOpen] parameter determines whether the thumbnail sidebar
   /// is initially visible.
@@ -73,11 +117,27 @@ class PdfViewer extends StatefulWidget {
   ///
   /// The [onPageChanged] callback is called whenever the user navigates to a new page.
   ///
+  /// The [panAxis] parameter constrains panning (e.g. [PanAxis.aligned] locks
+  /// each gesture to its dominant axis). Defaults to [PanAxis.free].
+  ///
+  /// The [backgroundColor] parameter sets the color behind and between the
+  /// pages. Defaults to [Colors.grey].
+  ///
+  /// The [onScroll] callback reports the vertical scroll offset (in view
+  /// pixels, 0 = top), e.g. to collapse surrounding chrome while reading.
+  ///
+  /// The [onError] callback is invoked when the document fails to load or
+  /// parse (network/asset error or corrupt/encrypted PDF).
+  ///
+  /// The [errorBuilder] parameter customises the widget shown on failure.
+  /// Defaults to a centred icon with a visible, screen-reader-announced message.
+  ///
   /// The [semanticLabels] parameter allows customising the labels announced by
   /// screen readers (VoiceOver / TalkBack). Defaults to English labels.
   const PdfViewer({
     super.key,
-    required this.pdfPath,
+    this.pdfPath,
+    this.pdfData,
     this.initialSidebarOpen = false,
     this.sidebarWidth = 160,
     this.thumbnailHeight = 150,
@@ -87,29 +147,53 @@ class PdfViewer extends StatefulWidget {
     this.initialPage = 1,
     this.showPageIndicator = true,
     this.onPageChanged,
+    this.panAxis = PanAxis.free,
+    this.backgroundColor = Colors.grey,
+    this.onScroll,
+    this.onError,
+    this.errorBuilder,
     this.semanticLabels = const PdfSemanticLabels(),
-  });
+  }) : assert(
+         pdfPath != null || pdfData != null,
+         'Either pdfPath or pdfData must be provided.',
+       ),
+       assert(
+         pdfPath == null || pdfData == null,
+         'Provide only one of pdfPath or pdfData, not both.',
+       );
 
   @override
   State<PdfViewer> createState() => _PdfViewerState();
 }
 
-class _PdfViewerState extends State<PdfViewer> with SingleTickerProviderStateMixin {
+class _PdfViewerState extends State<PdfViewer> {
   late bool isSidebarOpen;
-  late PdfControllerPinch pdfController;
+  final rx.PdfViewerController pdfController = rx.PdfViewerController();
   late int currentPage;
   late bool isPdfLoading;
   late bool showZoomHint;
   int pageCount = 0;
-  bool _hasError = false;
+
+  /// The error that caused loading/parsing to fail, or null while healthy.
+  Object? _loadError;
+
+  /// Whether [PdfViewer.onError] has already fired for the current failure, so
+  /// it is reported at most once.
+  bool _errorNotified = false;
+
   Uint8List? pdfBytes;
   final FocusNode _sidebarFocusNode = FocusNode();
   final FocusNode _toggleButtonFocusNode = FocusNode();
 
   // Double-tap zoom
-  late AnimationController _zoomAnimationController;
-  Animation<Matrix4>? _zoomAnimation;
   TapDownDetails? _doubleTapDetails;
+
+  /// Zoom that fits the page to the view, captured when the viewer is ready.
+  /// Used as the double-tap toggle baseline.
+  double _fitZoom = 1;
+
+  /// Last scroll offset reported through [PdfViewer.onScroll].
+  double _lastReportedScrollOffset = 0;
 
   @override
   void initState() {
@@ -118,19 +202,27 @@ class _PdfViewerState extends State<PdfViewer> with SingleTickerProviderStateMix
     isPdfLoading = true;
     showZoomHint = widget.showZoomHint;
     isSidebarOpen = widget.initialSidebarOpen;
-    _zoomAnimationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
+    pdfController.addListener(_notifyScroll);
     _loadPdfData();
   }
 
   @override
   void dispose() {
+    pdfController.removeListener(_notifyScroll);
     _sidebarFocusNode.dispose();
     _toggleButtonFocusNode.dispose();
-    _zoomAnimationController.dispose();
     super.dispose();
+  }
+
+  void _notifyScroll() {
+    final onScroll = widget.onScroll;
+    if (onScroll == null) return;
+    // The controller's matrix translates the document within the view: as the
+    // user scrolls down, the vertical translation goes negative.
+    final offset = -pdfController.value.getTranslation().y;
+    if ((offset - _lastReportedScrollOffset).abs() < 0.5) return;
+    _lastReportedScrollOffset = offset;
+    onScroll(offset);
   }
 
   void _onDoubleTapDown(TapDownDetails details) {
@@ -138,65 +230,91 @@ class _PdfViewerState extends State<PdfViewer> with SingleTickerProviderStateMix
   }
 
   void _onDoubleTap() {
-    final position = _doubleTapDetails?.localPosition ?? Offset.zero;
-    final currentScale = pdfController.value.getMaxScaleOnAxis();
-    final isZoomedIn = currentScale > 1.05;
+    if (isPdfLoading) return;
+    final position = _doubleTapDetails?.localPosition;
+    if (position == null) return;
 
-    final Matrix4 begin = pdfController.value.clone();
-    final Matrix4 end;
-
-    if (isZoomedIn) {
-      end = Matrix4.identity();
-    } else {
-      end = Matrix4.identity()
-        ..translateByDouble(-position.dx * (_kDoubleTapZoomScale - 1), -position.dy * (_kDoubleTapZoomScale - 1), 0, 1)
-        ..scaleByDouble(_kDoubleTapZoomScale, _kDoubleTapZoomScale, 1, 1);
-    }
-
-    _zoomAnimation = Matrix4Tween(begin: begin, end: end).animate(
-      CurvedAnimation(parent: _zoomAnimationController, curve: Curves.easeInOut),
-    )..addListener(() {
-        pdfController.value = _zoomAnimation!.value;
-      });
-
-    _zoomAnimationController.forward(from: 0);
+    final isZoomedIn = pdfController.currentZoom > _fitZoom * 1.05;
+    pdfController.zoomOnLocalPosition(
+      localPosition: position,
+      newZoom: isZoomedIn ? _fitZoom : _fitZoom * _kDoubleTapZoomScale,
+    );
   }
 
-  /// Loads the PDF data once and initializes both the controller and bytes for thumbnails
+  void _goToRelativePage(int delta) {
+    // Ignore keyboard navigation until the document is ready (pageCount is 0
+    // and the controller is not yet attached to a viewer).
+    if (isPdfLoading || pageCount == 0) return;
+    final target = currentPage + delta;
+    if (target < 1 || target > pageCount) return;
+    pdfController.goToPage(pageNumber: target);
+  }
+
+  /// Invokes [PdfViewer.onError] at most once for the current failure. Deferred
+  /// to after the frame so it is safe to call from within [build] (e.g. from
+  /// pdfrx's error banner builder).
+  void _scheduleErrorNotification(Object error) {
+    if (_errorNotified) return;
+    _errorNotified = true;
+    debugPrint('Error loading PDF: $error');
+    final onError = widget.onError;
+    if (onError == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onError(error));
+  }
+
+  /// Records [error] as the current failure, notifies [PdfViewer.onError] once,
+  /// and shows the error state. Used by the byte-loading path.
+  void _reportError(Object error) {
+    _scheduleErrorNotification(error);
+    if (mounted && _loadError == null) {
+      setState(() => _loadError = error);
+    }
+  }
+
+  /// Loads the PDF bytes once, shared by the viewer and the thumbnail sidebar.
   Future<void> _loadPdfData() async {
     try {
-      // Load PDF data once
-      pdfBytes = await PdfUtils.loadPDF(widget.pdfPath);
-
-      // Initialize controller with the same data
-      pdfController = PdfControllerPinch(
-        document: PdfDocument.openData(pdfBytes!),
-        initialPage: widget.initialPage,
-      );
-
+      // Use the raw bytes directly when provided, otherwise load from path/URL.
+      final bytes = widget.pdfData ?? await PdfUtils.loadPDF(widget.pdfPath!);
       if (mounted) {
-        setState(() {});
+        setState(() => pdfBytes = bytes);
       }
     } catch (e) {
-      debugPrint('Error loading PDF: $e');
-      if (mounted) {
-        setState(() {
-          _hasError = true;
-        });
-      }
+      _reportError(e);
     }
+  }
+
+  /// The error state: a custom [PdfViewer.errorBuilder] when provided, otherwise
+  /// a centred icon above the visible, screen-reader-announced error message.
+  Widget _buildError(BuildContext context, Object error) {
+    final custom = widget.errorBuilder?.call(context, error);
+    if (custom != null) return custom;
+    return Center(
+      child: Semantics(
+        liveRegion: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, size: 48),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                widget.semanticLabels.loadingDocumentError,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_hasError) {
-      return Center(
-        child: Semantics(
-          liveRegion: true,
-          label: widget.semanticLabels.loadingDocumentError,
-          child: const Icon(Icons.error_outline, size: 48),
-        ),
-      );
+    final error = _loadError;
+    if (error != null) {
+      return _buildError(context, error);
     }
 
     if (pdfBytes == null) {
@@ -210,185 +328,220 @@ class _PdfViewerState extends State<PdfViewer> with SingleTickerProviderStateMix
 
     return Shortcuts(
       shortcuts: {
-        const SingleActivator(LogicalKeyboardKey.arrowRight): const _NextPageIntent(),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): const _PreviousPageIntent(),
+        const SingleActivator(LogicalKeyboardKey.arrowRight):
+            const _NextPageIntent(),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft):
+            const _PreviousPageIntent(),
       },
       child: Actions(
         actions: {
           _NextPageIntent: CallbackAction<_NextPageIntent>(
-            onInvoke: (_) => pdfController.nextPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            ),
+            onInvoke: (_) => _goToRelativePage(1),
           ),
           _PreviousPageIntent: CallbackAction<_PreviousPageIntent>(
-            onInvoke: (_) => pdfController.previousPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            ),
+            onInvoke: (_) => _goToRelativePage(-1),
           ),
         },
         child: Focus(
           autofocus: true,
-          child: Stack(
-      children: [
-        const VerticalDivider(width: 1),
-        Stack(
-          children: [
-            GestureDetector(
-              onDoubleTapDown: _onDoubleTapDown,
-              onDoubleTap: _onDoubleTap,
-              child: PdfViewPinch(
-                controller: pdfController,
-                onDocumentLoaded: (document) {
-                  setState(() {
-                    isPdfLoading = false;
-                    pageCount = document.pagesCount;
-                  });
-                  debugPrint('PDF loaded with ${document.pagesCount} pages.');
-                },
-                onPageChanged: (page) {
-                  setState(() {
-                    currentPage = page;
-                  });
-                  widget.onPageChanged?.call(page);
-                  SemanticsService.sendAnnouncement(
-                    View.of(context),
-                    widget.semanticLabels.pageLabel(page, pageCount),
-                    TextDirection.ltr,
-                  );
-                },
-              ),
-            ),
-            if (isPdfLoading)
-              Center(
-                child: Semantics(
-                  label: widget.semanticLabels.loadingDocument,
-                  child: const CircularProgressIndicator(),
-                ),
-              ),
-            if (!isPdfLoading && showZoomHint && !MediaQuery.of(context).disableAnimations)
-              ZoomHintOverlay(
-                semanticLabel: widget.semanticLabels.zoomHint,
-                onDismissed: () {
-                  if (mounted) {
-                    setState(() {
-                      showZoomHint = false;
-                    });
-                  }
-                },
-              ),
-            if (!isPdfLoading && widget.showPageIndicator && pageCount > 0)
-              Positioned(
-                bottom: 16,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: ExcludeSemantics(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '$currentPage / $pageCount',
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
+          // Clip to the viewer's bounds so the closed sidebar (translated
+          // off-screen to the left) is never painted outside the widget,
+          // e.g. during a page pop transition.
+          child: ClipRect(
+            child: Stack(
+              children: [
+                const VerticalDivider(width: 1),
+                Stack(
+                  children: [
+                    GestureDetector(
+                      onDoubleTapDown: _onDoubleTapDown,
+                      onDoubleTap: _onDoubleTap,
+                      child: rx.PdfViewer.data(
+                        pdfBytes!,
+                        sourceName: widget.pdfPath ?? 'pdf-data',
+                        controller: pdfController,
+                        initialPageNumber: widget.initialPage,
+                        params: rx.PdfViewerParams(
+                          margin: 10,
+                          panAxis: widget.panAxis,
+                          backgroundColor: widget.backgroundColor,
+                          // Preload pages up to 2 viewport-heights away.
+                          verticalCacheExtent: 2,
+                          // Funnel parse/render failures (corrupt or encrypted PDFs)
+                          // into the same error state and onError callback as load
+                          // failures, so both look and behave identically.
+                          errorBannerBuilder:
+                              (context, error, stackTrace, documentRef) {
+                                _scheduleErrorNotification(error);
+                                return _buildError(context, error);
+                              },
+                          onViewerReady: (document, controller) {
+                            _fitZoom = controller.currentZoom;
+                            setState(() {
+                              isPdfLoading = false;
+                              pageCount = document.pages.length;
+                            });
+                            debugPrint(
+                              'PDF loaded with ${document.pages.length} pages.',
+                            );
+                          },
+                          onPageChanged: (page) {
+                            if (page == null) return;
+                            setState(() {
+                              currentPage = page;
+                            });
+                            widget.onPageChanged?.call(page);
+                            SemanticsService.sendAnnouncement(
+                              View.of(context),
+                              widget.semanticLabels.pageLabel(page, pageCount),
+                              TextDirection.ltr,
+                            );
+                          },
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          transform: Matrix4.translationValues(
-            isSidebarOpen ? 0 : -widget.sidebarWidth,
-            0,
-            0,
-          ),
-          child: SizedBox(
-            width: widget.sidebarWidth,
-            child: Focus(
-              focusNode: _sidebarFocusNode,
-              child: PDFThumbnailViewer(
-                pdfBytes: pdfBytes,
-                currentPage: currentPage,
-                thumbnailHeight: widget.thumbnailHeight,
-                backgroundColor: widget.sidebarBackgroundColor,
-                selectedPageDecoration: widget.selectedPageDecoration,
-                semanticLabels: widget.semanticLabels,
-                onPageChanged: (page) async {
-                  await pdfController.animateToPage(pageNumber: page);
-                  setState(() {
-                    currentPage = page;
-                  });
-                },
-              ),
-            ),
-          ),
-        ),
-        AnimatedPositioned(
-          duration: const Duration(milliseconds: 300),
-          left: isSidebarOpen ? widget.sidebarWidth : 0,
-          top: 20,
-          child: Focus(
-            focusNode: _toggleButtonFocusNode,
-            child: Tooltip(
-              message: widget.semanticLabels.toggleSidebar,
-              child: Semantics(
-                button: true,
-                label: widget.semanticLabels.toggleSidebar,
-                toggled: isSidebarOpen,
-                child: GestureDetector(
-                  onTap: () {
-                    final opening = !isSidebarOpen;
-                    setState(() {
-                      isSidebarOpen = opening;
-                    });
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (opening) {
-                        _sidebarFocusNode.requestFocus();
-                      } else {
-                        _toggleButtonFocusNode.requestFocus();
-                      }
-                    });
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 30),
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: const BorderRadius.only(
-                          topRight: Radius.circular(8),
-                          bottomRight: Radius.circular(8),
+                    if (isPdfLoading)
+                      Center(
+                        child: Semantics(
+                          label: widget.semanticLabels.loadingDocument,
+                          child: const CircularProgressIndicator(),
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withAlpha(25),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
+                      ),
+                    if (!isPdfLoading &&
+                        showZoomHint &&
+                        !MediaQuery.of(context).disableAnimations)
+                      ZoomHintOverlay(
+                        semanticLabel: widget.semanticLabels.zoomHint,
+                        onDismissed: () {
+                          if (mounted) {
+                            setState(() {
+                              showZoomHint = false;
+                            });
+                          }
+                        },
+                      ),
+                    if (!isPdfLoading &&
+                        widget.showPageIndicator &&
+                        pageCount > 0)
+                      Positioned(
+                        bottom: 16,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: ExcludeSemantics(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                '$currentPage / $pageCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
                           ),
-                        ],
+                        ),
                       ),
-                      child: ExcludeSemantics(
-                        child: Icon(
-                          isSidebarOpen ? Icons.chevron_left : Icons.chevron_right,
-                          size: 20,
+                  ],
+                ),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  transform: Matrix4.translationValues(
+                    isSidebarOpen ? 0 : -widget.sidebarWidth,
+                    0,
+                    0,
+                  ),
+                  child: SizedBox(
+                    width: widget.sidebarWidth,
+                    child: Focus(
+                      focusNode: _sidebarFocusNode,
+                      child: PDFThumbnailViewer(
+                        pdfBytes: pdfBytes,
+                        currentPage: currentPage,
+                        thumbnailHeight: widget.thumbnailHeight,
+                        backgroundColor: widget.sidebarBackgroundColor,
+                        selectedPageDecoration: widget.selectedPageDecoration,
+                        semanticLabels: widget.semanticLabels,
+                        onPageChanged: (page) async {
+                          await pdfController.goToPage(pageNumber: page);
+                          setState(() {
+                            currentPage = page;
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 300),
+                  left: isSidebarOpen ? widget.sidebarWidth : 0,
+                  top: 20,
+                  child: Focus(
+                    focusNode: _toggleButtonFocusNode,
+                    child: Tooltip(
+                      message: widget.semanticLabels.toggleSidebar,
+                      child: Semantics(
+                        button: true,
+                        label: widget.semanticLabels.toggleSidebar,
+                        toggled: isSidebarOpen,
+                        child: GestureDetector(
+                          onTap: () {
+                            final opening = !isSidebarOpen;
+                            setState(() {
+                              isSidebarOpen = opening;
+                            });
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (opening) {
+                                _sidebarFocusNode.requestFocus();
+                              } else {
+                                _toggleButtonFocusNode.requestFocus();
+                              }
+                            });
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 30),
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: const BorderRadius.only(
+                                  topRight: Radius.circular(8),
+                                  bottomRight: Radius.circular(8),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withAlpha(25),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: ExcludeSemantics(
+                                child: Icon(
+                                  isSidebarOpen
+                                      ? Icons.chevron_left
+                                      : Icons.chevron_right,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
-          ],
-        ),
-      ),
       ),
     );
   }

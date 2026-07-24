@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:pdfrx/pdfrx.dart';
 
 /// A utility class for PDF-related operations
 ///
@@ -28,6 +31,57 @@ class PdfUtils {
       // It's an asset
       final byteData = await rootBundle.load(path);
       return byteData.buffer.asUint8List();
+    }
+  }
+
+  /// Opens a PDF document from raw bytes or from a URL / asset path.
+  ///
+  /// Exactly one of [pdfData] or [pdfPath] must be provided. The returned
+  /// [PdfDocument] is owned by the caller, which is responsible for disposing
+  /// it.
+  static Future<PdfDocument> openDocument({
+    Uint8List? pdfData,
+    String? pdfPath,
+  }) async {
+    assert(
+      pdfData != null || pdfPath != null,
+      'Either pdfData or pdfPath must be provided.',
+    );
+    final bytes = pdfData ?? await loadPDF(pdfPath!);
+    return PdfDocument.openData(bytes, sourceName: pdfPath ?? 'pdf-data');
+  }
+
+  /// Returns the intrinsic size (in PDF points) of every page in [document].
+  ///
+  /// Page dimensions are available synchronously on pdfrx documents, without
+  /// rendering an image, which lets callers lay out page slots before decoding
+  /// anything.
+  static List<Size> getPageSizes(PdfDocument document) => [
+    for (final page in document.pages) Size(page.width, page.height),
+  ];
+
+  /// Renders a single page of [document] to a [ui.Image] at the given pixel
+  /// size (white background).
+  ///
+  /// [pageNumber] is 1-indexed. Returns `null` if the page cannot be rendered.
+  /// The returned image is owned by the caller, which must dispose it.
+  static Future<ui.Image?> renderPage(
+    PdfDocument document,
+    int pageNumber, {
+    required double width,
+    required double height,
+  }) async {
+    final page = document.pages[pageNumber - 1];
+    final rendered = await page.render(
+      fullWidth: width,
+      fullHeight: height,
+      backgroundColor: 0xFFFFFFFF,
+    );
+    if (rendered == null) return null;
+    try {
+      return await rendered.createImage();
+    } finally {
+      rendered.dispose();
     }
   }
 }

@@ -5,8 +5,10 @@
 import FlutterMacOS
 import Foundation
 
-import pdfx
+import pdfium_flutter
+import url_launcher_macos
 
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
-  PdfxPlugin.register(with: registry.registrar(forPlugin: "PdfxPlugin"))
+  PDFiumFlutterPlugin.register(with: registry.registrar(forPlugin: "PDFiumFlutterPlugin"))
+  UrlLauncherPlugin.register(with: registry.registrar(forPlugin: "UrlLauncherPlugin"))
 }

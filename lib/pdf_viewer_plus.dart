@@ -15,5 +15,6 @@
 /// applications with an integrated sidebar showing thumbnails for easy navigation.
 library;
 
+export 'pdf_flow_view.dart';
 export 'pdf_viewer.dart';
 export 'src/pdf_semantic_labels.dart';

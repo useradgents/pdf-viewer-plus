@@ -11,10 +11,9 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       title: 'PDF Viewer Plus Example',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
-      ),
+      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue)),
       home: const PdfViewerExample(),
     );
   }
@@ -27,12 +26,11 @@ class PdfViewerExample extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PDF Viewer Plus Example'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        title: const Text('UAPP Observer Banque Finance 2026', style: TextStyle(color: Colors.white)),
+        backgroundColor: Color(0xFF3D765F),
       ),
       body: const PdfViewer(
-        pdfPath:
-            'https://ontheline.trincoll.edu/images/bookdown/sample-local-pdf.pdf',
+        pdfPath: 'assets/sample.pdf',
         initialSidebarOpen: false,
         sidebarWidth: 180,
         thumbnailHeight: 160,
