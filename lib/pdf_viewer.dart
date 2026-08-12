@@ -91,6 +91,26 @@ class PdfViewer extends StatefulWidget {
   /// Semantic labels used for accessibility (screen readers).
   final PdfSemanticLabels semanticLabels;
 
+  /// Controller driving the document's scroll and zoom.
+  ///
+  /// When null the viewer creates and owns its own. Supply one to read or
+  /// change the reading position from outside the viewer — jumping to a page
+  /// from a table of contents, restoring a saved position, or forwarding a
+  /// drag that started on surrounding chrome (a collapsing header) into the
+  /// document, which the viewer cannot receive itself because those gestures
+  /// never reach its box.
+  ///
+  /// The controller attaches to whichever viewer mounts last, so never share
+  /// a single instance between two simultaneously mounted [PdfViewer]s. It
+  /// needs no disposal: it detaches itself when the viewer is disposed.
+  ///
+  /// Read once, when the viewer is first built: swapping it on a later rebuild
+  /// has no effect (give the viewer a new [Key] instead).
+  ///
+  /// Its members throw until the document is ready — guard with
+  /// [rx.PdfViewerController.isReady].
+  final rx.PdfViewerController? controller;
+
   /// Creates a PdfViewer widget.
   ///
   /// Provide exactly one PDF source:
@@ -134,6 +154,10 @@ class PdfViewer extends StatefulWidget {
   ///
   /// The [semanticLabels] parameter allows customising the labels announced by
   /// screen readers (VoiceOver / TalkBack). Defaults to English labels.
+  ///
+  /// The [controller] parameter lets the caller drive the scroll/zoom position
+  /// (e.g. go to a page, or forward a drag from a surrounding header). When
+  /// null, the viewer creates its own.
   const PdfViewer({
     super.key,
     this.pdfPath,
@@ -153,6 +177,7 @@ class PdfViewer extends StatefulWidget {
     this.onError,
     this.errorBuilder,
     this.semanticLabels = const PdfSemanticLabels(),
+    this.controller,
   }) : assert(
          pdfPath != null || pdfData != null,
          'Either pdfPath or pdfData must be provided.',
@@ -168,7 +193,9 @@ class PdfViewer extends StatefulWidget {
 
 class _PdfViewerState extends State<PdfViewer> {
   late bool isSidebarOpen;
-  final rx.PdfViewerController pdfController = rx.PdfViewerController();
+
+  /// The caller's controller when one was supplied, otherwise our own.
+  late final rx.PdfViewerController pdfController = widget.controller ?? rx.PdfViewerController();
   late int currentPage;
   late bool isPdfLoading;
   late bool showZoomHint;

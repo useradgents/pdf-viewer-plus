@@ -1,6 +1,6 @@
 name: pdf_viewer_plus
 description: "A PDF viewer with enhanced features including a thumbnail sidebar for easy navigation."
-version: 2.0.0
+version: 2.1.0
 homepage: https://github.com/useradgents/pdf-viewer-plus
 
 environment:

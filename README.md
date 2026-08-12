@@ -76,6 +76,7 @@ class MyApp extends StatelessWidget {
 | `onError` | `void Function(Object)?` | `null` | Called when the document fails to load or parse |
 | `errorBuilder` | `Widget Function(BuildContext, Object)?` | icon + message | Custom widget shown on failure |
 | `semanticLabels` | `PdfSemanticLabels` | English defaults | Labels announced by screen readers |
+| `controller` | `PdfViewerController?` | `null` | Drive the scroll/zoom position from outside (go to a page, forward a drag from a surrounding header). When null, the viewer owns its own |
 
 ## Reading-flow view (`PdfFlowView`)
 

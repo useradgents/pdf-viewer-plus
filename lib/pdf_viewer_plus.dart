@@ -17,4 +17,8 @@ library;
 
 export 'pdf_flow_view.dart';
 export 'pdf_viewer.dart';
+// Re-exported so callers can build a controller for [PdfViewer.controller]
+// without taking a direct dependency on pdfrx. Narrowed with `show`: pdfrx has
+// its own `PdfViewer`, which would collide with ours.
+export 'package:pdfrx/pdfrx.dart' show PdfViewerController;
 export 'src/pdf_semantic_labels.dart';

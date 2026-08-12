@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.0 – August 2026
+
+* **New:** `PdfViewer.controller` — an optional `PdfViewerController` to drive
+  the document's scroll and zoom from outside the viewer: jumping to a page from
+  a table of contents, restoring a saved reading position, or forwarding a drag
+  that started on surrounding chrome (a collapsing header) into the document.
+  When null, the viewer keeps creating and owning its own controller
+  (unchanged behaviour).
+* `PdfViewerController` is now re-exported from `package:pdf_viewer_plus/pdf_viewer_plus.dart`,
+  so callers can build one without depending on `pdfrx` directly.
+
 ## 2.0.0 – New rendering engine (pdfx → pdfrx) – July 2026
 
 * **Engine swap:** the package now renders through **pdfrx** (PDFium-based,
