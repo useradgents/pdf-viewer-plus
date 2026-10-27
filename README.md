@@ -183,7 +183,6 @@ PdfViewer(
 
 - [pdfrx](https://pub.dev/packages/pdfrx) — PDF rendering (PDFium)
 - [http](https://pub.dev/packages/http) — Remote PDF download
-- [lottie](https://pub.dev/packages/lottie) — Pinch-to-zoom hint animation
 
 ## Contributing
 

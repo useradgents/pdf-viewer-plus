@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
+import 'package:pdf_viewer_plus/src/pinch_hint_painter.dart';
 
-/// An animated overlay that shows a pinch-to-zoom hint gesture using a Lottie animation.
+/// An animated overlay that shows a pinch-to-zoom hint gesture.
 ///
 /// This widget displays a pinch gesture animation that demonstrates
 /// the pinch-to-zoom gesture, then fades out.
@@ -31,7 +31,7 @@ class ZoomHintOverlay extends StatefulWidget {
 }
 
 class _ZoomHintOverlayState extends State<ZoomHintOverlay> with TickerProviderStateMixin {
-  late AnimationController _lottieController;
+  late AnimationController _pinchController;
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
   int _currentRepeat = 0;
@@ -40,8 +40,8 @@ class _ZoomHintOverlayState extends State<ZoomHintOverlay> with TickerProviderSt
   void initState() {
     super.initState();
 
-    // Lottie animation controller
-    _lottieController = AnimationController(vsync: this);
+    // Pinch gesture animation controller
+    _pinchController = AnimationController(duration: kPinchHintDuration, vsync: this);
 
     // Fade out animation controller
     _fadeController = AnimationController(duration: widget.fadeOutDuration, vsync: this);
@@ -51,19 +51,20 @@ class _ZoomHintOverlayState extends State<ZoomHintOverlay> with TickerProviderSt
       end: 0.0,
     ).animate(CurvedAnimation(parent: _fadeController, curve: Curves.easeOut));
 
-    _lottieController.addStatusListener(_onLottieAnimationStatus);
+    _pinchController.addStatusListener(_onPinchAnimationStatus);
     _fadeController.addStatusListener(_onFadeAnimationStatus);
+    _pinchController.forward();
   }
 
-  void _onLottieAnimationStatus(AnimationStatus status) {
+  void _onPinchAnimationStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed) {
       _currentRepeat++;
       if (_currentRepeat < widget.repeatCount) {
         // Repeat animation
         Future.delayed(const Duration(milliseconds: 300), () {
           if (mounted) {
-            _lottieController.reset();
-            _lottieController.forward();
+            _pinchController.reset();
+            _pinchController.forward();
           }
         });
       } else {
@@ -85,9 +86,9 @@ class _ZoomHintOverlayState extends State<ZoomHintOverlay> with TickerProviderSt
 
   @override
   void dispose() {
-    _lottieController.removeStatusListener(_onLottieAnimationStatus);
+    _pinchController.removeStatusListener(_onPinchAnimationStatus);
     _fadeController.removeStatusListener(_onFadeAnimationStatus);
-    _lottieController.dispose();
+    _pinchController.dispose();
     _fadeController.dispose();
     super.dispose();
   }
@@ -109,17 +110,9 @@ class _ZoomHintOverlayState extends State<ZoomHintOverlay> with TickerProviderSt
               decoration: BoxDecoration(color: Colors.grey.withAlpha(200), borderRadius: BorderRadius.circular(24)),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(24),
-                child: Lottie.asset(
-                  'assets/pinch_out.json',
-                  package: 'pdf_viewer_plus',
-                  controller: _lottieController,
-                  width: 100,
-                  height: 100,
-                  fit: BoxFit.contain,
-                  onLoaded: (composition) {
-                    _lottieController.duration = composition.duration;
-                    _lottieController.forward();
-                  },
+                child: CustomPaint(
+                  size: const Size(100, 100),
+                  painter: PinchHintPainter(_pinchController),
                 ),
               ),
             ),
