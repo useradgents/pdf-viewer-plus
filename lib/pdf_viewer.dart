@@ -111,6 +111,14 @@ class PdfViewer extends StatefulWidget {
   /// [rx.PdfViewerController.isReady].
   final rx.PdfViewerController? controller;
 
+  /// Whether the user can select text in the document (long-press / drag).
+  ///
+  /// Defaults to false: pdfrx's selection painting crashes with
+  /// `Bad state: No element` on pages whose text layer has no fragments
+  /// (`PdfPageText.getFragmentIndexForTextIndex`). Only enable it for
+  /// documents you know carry a proper text layer.
+  final bool enableTextSelection;
+
   /// Creates a PdfViewer widget.
   ///
   /// Provide exactly one PDF source:
@@ -158,6 +166,9 @@ class PdfViewer extends StatefulWidget {
   /// The [controller] parameter lets the caller drive the scroll/zoom position
   /// (e.g. go to a page, or forward a drag from a surrounding header). When
   /// null, the viewer creates its own.
+  ///
+  /// The [enableTextSelection] parameter enables text selection. Defaults to
+  /// false (see the field documentation for why).
   const PdfViewer({
     super.key,
     this.pdfPath,
@@ -178,6 +189,7 @@ class PdfViewer extends StatefulWidget {
     this.errorBuilder,
     this.semanticLabels = const PdfSemanticLabels(),
     this.controller,
+    this.enableTextSelection = false,
   }) : assert(
          pdfPath != null || pdfData != null,
          'Either pdfPath or pdfData must be provided.',
@@ -394,6 +406,9 @@ class _PdfViewerState extends State<PdfViewer> {
                           backgroundColor: widget.backgroundColor,
                           // Preload pages up to 2 viewport-heights away.
                           verticalCacheExtent: 2,
+                          textSelectionParams: rx.PdfTextSelectionParams(
+                            enabled: widget.enableTextSelection,
+                          ),
                           // Funnel parse/render failures (corrupt or encrypted PDFs)
                           // into the same error state and onError callback as load
                           // failures, so both look and behave identically.
@@ -404,6 +419,7 @@ class _PdfViewerState extends State<PdfViewer> {
                               },
                           onViewerReady: (document, controller) {
                             _fitZoom = controller.currentZoom;
+                            if (!mounted) return;
                             setState(() {
                               isPdfLoading = false;
                               pageCount = document.pages.length;
@@ -413,7 +429,7 @@ class _PdfViewerState extends State<PdfViewer> {
                             );
                           },
                           onPageChanged: (page) {
-                            if (page == null) return;
+                            if (page == null || !mounted) return;
                             setState(() {
                               currentPage = page;
                             });
@@ -498,6 +514,7 @@ class _PdfViewerState extends State<PdfViewer> {
                         semanticLabels: widget.semanticLabels,
                         onPageChanged: (page) async {
                           await pdfController.goToPage(pageNumber: page);
+                          if (!mounted) return;
                           setState(() {
                             currentPage = page;
                           });
