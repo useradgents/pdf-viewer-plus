@@ -392,7 +392,8 @@ class _PdfViewerState extends State<PdfViewer> {
                 const VerticalDivider(width: 1),
                 Stack(
                   children: [
-                    GestureDetector(
+                    RepaintBoundary(
+                      child: GestureDetector(
                       onDoubleTapDown: _onDoubleTapDown,
                       onDoubleTap: _onDoubleTap,
                       child: rx.PdfViewer.data(
@@ -442,6 +443,7 @@ class _PdfViewerState extends State<PdfViewer> {
                           },
                         ),
                       ),
+                    ),
                     ),
                     if (isPdfLoading)
                       Center(
