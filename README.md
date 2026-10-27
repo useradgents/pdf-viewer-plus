@@ -24,7 +24,7 @@ Add this to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  pdf_viewer_plus: ^2.0.0
+  pdf_viewer_plus: ^2.1.1
 ```
 
 Then run:
@@ -77,6 +77,7 @@ class MyApp extends StatelessWidget {
 | `errorBuilder` | `Widget Function(BuildContext, Object)?` | icon + message | Custom widget shown on failure |
 | `semanticLabels` | `PdfSemanticLabels` | English defaults | Labels announced by screen readers |
 | `controller` | `PdfViewerController?` | `null` | Drive the scroll/zoom position from outside (go to a page, forward a drag from a surrounding header). When null, the viewer owns its own |
+| `enableTextSelection` | `bool` | `false` | Allow selecting text (long-press / drag). Off by default: pdfrx crashes when painting a selection on pages without a usable text layer (e.g. scanned pages) |
 
 ## Reading-flow view (`PdfFlowView`)
 

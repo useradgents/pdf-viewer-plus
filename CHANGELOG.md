@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.1.1 – October 2026
+
+* **Fix (crash):** text selection is now disabled by default. pdfrx's selection
+  painting threw `Bad state: No element` (`PdfPageText.getFragmentIndexForTextIndex`)
+  on pages whose text layer has no fragments, crashing the app during paint.
+  Opt back in with the new `PdfViewer.enableTextSelection` parameter.
+* **Fix:** no more `setState` after dispose when the viewer is closed while a
+  thumbnail tap's `goToPage` is still running (also guarded in `onViewerReady`
+  and `onPageChanged`).
+* **Fix (performance):** the pdfrx viewer is now isolated in a `RepaintBoundary`.
+  Repaints around it (the loading spinner of the hidden thumbnail sidebar) no
+  longer repaint it every frame, which queued a page render on each paint.
+* **Dependencies:** `pdfrx` bumped to `^2.10.1`. pdfrx 2.4.x (`pdfrx_engine`
+  0.4.5) no longer compiles with recent Flutter versions.
+* **Dependencies:** `lottie` removed. The pinch-to-zoom hint is now drawn in
+  code (`CustomPainter`), a faithful copy of the former animation, so the
+  package no longer ships the `pinch_out.json` asset. No API change.
+
 ## 2.1.0 – August 2026
 
 * **New:** `PdfViewer.controller` — an optional `PdfViewerController` to drive
